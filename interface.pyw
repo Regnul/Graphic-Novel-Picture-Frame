@@ -106,6 +106,7 @@ class NovelFrameApp:
         self.display_queue = []
         self.current_index = 0
         self.loop_count = 0
+        self.scroll_y = 0.0
         self.supported_extensions = ['.pdf', '.epub']
         
         self.pil_cache = {}          
@@ -115,6 +116,7 @@ class NovelFrameApp:
         
         self.library_list = []
         self.session_book_names = []
+        self.bookmark_data = None
         self.current_inbox_state = None  # Tracks UI state to prevent CTk canvas redraw crashes
         
         self.scan_cache()
@@ -122,6 +124,7 @@ class NovelFrameApp:
         self.refresh_library_listbox()
         self.refresh_session_listbox()
         self.check_books_folder_state()
+        self.update_resume_button()
 
     def scan_cache(self):
         self.books = {}
@@ -148,6 +151,7 @@ class NovelFrameApp:
     def load_app_state(self):
         loaded_lib = []
         loaded_sess = []
+        self.bookmark_data = None
         
         if STATE_FILE.exists():
             try:
@@ -155,6 +159,7 @@ class NovelFrameApp:
                     state = json.load(f)
                     loaded_lib = state.get('library', [])
                     loaded_sess = state.get('session', [])
+                    self.bookmark_data = state.get('bookmark', None)
             except Exception:
                 pass
                 
@@ -179,13 +184,44 @@ class NovelFrameApp:
     def save_app_state(self):
         state = {
             'library': self.library_list,
-            'session': self.session_book_names
+            'session': self.session_book_names,
+            'bookmark': self.bookmark_data
         }
         try:
             with open(STATE_FILE, 'w') as f:
                 json.dump(state, f)
         except Exception as e:
             print(f"Failed to save state: {e}")
+
+    def update_resume_button(self):
+        if hasattr(self, 'resume_btn'):
+            if self.bookmark_data and self.bookmark_data.get("session"):
+                self.resume_btn.configure(state="normal")
+            else:
+                self.resume_btn.configure(state="disabled")
+
+    def resume_session(self):
+        if not self.bookmark_data:
+            return
+            
+        saved_sess = self.bookmark_data.get("session", [])
+        valid_sess = [b for b in saved_sess if b in self.books]
+        
+        if not valid_sess:
+            messagebox.showerror("Error", "The saved session contains books that are no longer in the cache.")
+            self.bookmark_data = None
+            self.save_app_state()
+            self.update_resume_button()
+            return
+            
+        self.session_book_names = valid_sess
+        self.library_list = [b for b in self.books if b not in self.session_book_names]
+        
+        self.refresh_library_listbox()
+        self.refresh_session_listbox()
+        self.save_app_state()
+        
+        self.launch_gpu_slideshow_engine(is_resume=True)
 
     def check_books_folder_state(self):
         if not self.is_extracting:
@@ -324,8 +360,11 @@ class NovelFrameApp:
         btn_frame = ctk.CTkFrame(left_panel, fg_color="transparent")
         btn_frame.pack(fill='x', padx=20, pady=15)
         
-        self.start_btn = ctk.CTkButton(btn_frame, text="Launch Frame", fg_color="#2ecc71", hover_color="#27ae60", text_color="white", font=('Arial', 14, 'bold'), width=160, height=40, command=self.launch_gpu_slideshow_engine)
-        self.start_btn.pack(side='left', padx=2)
+        self.start_btn = ctk.CTkButton(btn_frame, text="Launch Frame", fg_color="#2ecc71", hover_color="#27ae60", text_color="white", font=('Arial', 14, 'bold'), width=155, height=40, command=self.launch_gpu_slideshow_engine)
+        self.start_btn.pack(side='left', padx=(0, 10))
+        
+        self.resume_btn = ctk.CTkButton(btn_frame, text="Resume Last", fg_color="#e67e22", hover_color="#d35400", text_color="white", font=('Arial', 14, 'bold'), width=155, height=40, state="disabled", command=self.resume_session)
+        self.resume_btn.pack(side='left')
 
         # ================= RIGHT PANEL (DUAL-PANE SESSION MANAGER) =================
         session_frame = ctk.CTkFrame(right_panel, fg_color="transparent")
@@ -622,7 +661,7 @@ class NovelFrameApp:
         self.save_app_state()
         messagebox.showinfo("Library Synced", "All library items compiled successfully.")
 
-    def launch_gpu_slideshow_engine(self):
+    def launch_gpu_slideshow_engine(self, is_resume=False):
         if self.is_playing:
             return
             
@@ -636,9 +675,19 @@ class NovelFrameApp:
             messagebox.showerror("Error", "Your session is empty. Add books to 'My Session' before launching.")
             return
 
-        self.current_index = 0
-        self.loop_count = 0
         self.is_playing = True
+        
+        if is_resume and self.bookmark_data:
+            self.current_index = self.bookmark_data.get("index", 0)
+            self.scroll_y = self.bookmark_data.get("scroll_y", 0.0)
+            if self.current_index >= len(self.display_queue):
+                self.current_index = 0
+                self.scroll_y = 0.0
+            self.loop_count = 0
+        else:
+            self.current_index = 0
+            self.scroll_y = 0.0
+            self.loop_count = 0
         
         with self.cache_lock:
             self.pil_cache.clear()
@@ -771,7 +820,6 @@ class NovelFrameApp:
 
         clock = pygame.time.Clock()
         engine_running = True
-        self.scroll_y = 0.0
         time_since_last_page = 0
         
         book_starts = []
@@ -942,8 +990,18 @@ class NovelFrameApp:
 
         pygame.quit()
         self.is_playing = False
+        
+        self.bookmark_data = {
+            "session": self.session_book_names.copy(),
+            "index": self.current_index,
+            "scroll_y": self.scroll_y
+        }
+        
         with self.cache_lock:
             self.pil_cache.clear()
+            
+        self.root.after(0, self.save_app_state)
+        self.root.after(0, self.update_resume_button)
         self.root.after(0, self.restore_control_panel_interface)
 
     def restore_control_panel_interface(self):
