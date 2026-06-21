@@ -38,7 +38,7 @@ Rendering and CPU Overhead: The display engine uses Pygame. Image decoding, scal
 
 Extraction Logic: File extraction runs in a background thread to prevent the main UI thread from freezing during I/O operations.
 
-Disabled Book Jumping for Scroll Mode: The Shift + Left/Right shortcut (jump to the next/previous book) is disabled for "Continuous Scroll" mode. Computing boundaries for next-book jumps was not considered. EPUBS and manga chapters are logical continuation points. Continuous scroll books are built using another program that likely creates a single PDF. Skip is not meant to encourage that kind of jump and this is best handled as a choice when selecting session titles. 
+Disabled Book Jumping for Scroll Mode: The Shift + Left/Right shortcut (jump to the next/previous book) is disabled for "Continuous Scroll" mode. Computing boundaries for next-book jumps was not considered. EPUBS and manga chapters are logical continuation points. Continuous scroll books are built using another program that likely creates a single PDF for webcomics as the original intent. Skip is not meant to encourage that kind of jump and this is best handled as a choice when selecting session titles. 
 
 Installation
 
