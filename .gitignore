@@ -1,0 +1,24 @@
+Local application state
+
+app_state.json
+
+Book storage and cache directories
+
+my_books/
+extracted_pages/
+original_books_archive/
+
+Python cache and environments
+
+pycache/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+
+OS generated files
+
+.DS_Store
+Thumbs.db
